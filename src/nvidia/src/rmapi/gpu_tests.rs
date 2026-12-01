@@ -3209,3 +3209,20 @@ fn wave9_r620_resized_controls_and_multigen_gsp_ucode_names() {
     assert!(booter_firmware_names(GspFirmwareChipFamily::Ad10x).is_some());
     assert!(booter_firmware_names(GspFirmwareChipFamily::Gh100).is_none());
 }
+
+#[cfg(not(gp10x_classdb))]
+#[test]
+fn a_swept_gp106_without_the_display_fuse_has_no_class_list() {
+    let mut facts = GpuFacts::new(0x1360_00a1, 0x1c03_10de, 0x1c03_10de, 0xa1);
+    facts.swept = true;
+    assert_eq!(facts.class_stage(), None);
+}
+
+#[cfg(gp10x_classdb)]
+#[test]
+fn a_swept_gp106_without_the_display_fuse_lists_the_constructed_classes() {
+    let mut facts = GpuFacts::new(0x1360_00a1, 0x1c03_10de, 0x1c03_10de, 0xa1);
+    facts.swept = true;
+    assert_eq!(facts.class_stage(), Some(class_db::Stage::Constructed));
+    assert_eq!(facts.engine_stage(), None);
+}

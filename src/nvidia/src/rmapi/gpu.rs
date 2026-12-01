@@ -2698,7 +2698,14 @@ impl GpuFacts {
         if !self.swept {
             return Some(Stage::Constructed);
         }
-        let fuse = self.display_fuse?;
+        let Some(fuse) = self.display_fuse else {
+            // Attach never reads the fuse on a GP10x; the captured list is the swept one.
+            #[cfg(gp10x_classdb)]
+            if self.class_chip() == Chip::Gp10x {
+                return Some(Stage::Constructed);
+            }
+            return None;
+        };
         Some(match self.ce {
             CeState::Loaded(mapping) => kernel_ce::stage(fuse, &mapping),
             // With the mapping unknown the class list is taken as unaffected, which holds
