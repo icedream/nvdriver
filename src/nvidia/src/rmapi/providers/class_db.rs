@@ -86,22 +86,53 @@ impl Stage {
     }
 }
 
+/// The chip whose descriptor list the database is built from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chip {
+    Gv100,
+    #[cfg(gp10x_classdb)]
+    Gp10x,
+}
+
+impl Chip {
+    fn descriptors(self) -> &'static [(u32, u32)] {
+        match self {
+            Chip::Gv100 => &DESCRIPTORS,
+            #[cfg(gp10x_classdb)]
+            Chip::Gp10x => &super::class_db_gp10x::DESCRIPTORS,
+        }
+    }
+}
+
 /// The database records in order: `_nv030181rm`, then the deletions of the stage.
+pub fn records_for(chip: Chip, stage: Stage) -> impl Iterator<Item = (u32, u32)> {
+    chip.descriptors()
+        .iter()
+        .copied()
+        .filter(move |(class, engine)| {
+            *class != u32::MAX && *engine != ENGINE_INVALID && !stage.removed(*engine)
+        })
+}
+
+/// `records_for` of the GV100.
 pub fn records(stage: Stage) -> impl Iterator<Item = (u32, u32)> {
-    DESCRIPTORS.iter().copied().filter(move |(class, engine)| {
-        *class != u32::MAX && *engine != ENGINE_INVALID && !stage.removed(*engine)
-    })
+    records_for(Chip::Gv100, stage)
 }
 
 /// `gpuGetClassList` `_nv030463rm` with a list buffer and every engine accepted: writes the
 /// classes to `list` (four bytes each) and returns their number, or status 0x3a when
 /// more than `capacity` classes exist (the first `capacity` are still written).
-pub fn class_list(stage: Stage, capacity: u32, list: &mut [u8]) -> Result<u32, NvStatus> {
+pub fn class_list_for(
+    chip: Chip,
+    stage: Stage,
+    capacity: u32,
+    list: &mut [u8],
+) -> Result<u32, NvStatus> {
     let mut count = 0u32;
     // The original's "previous class" starts at 0.
     let mut previous = 0u32;
     let mut overflow = false;
-    for (class, _) in records(stage) {
+    for (class, _) in records_for(chip, stage) {
         if class == previous {
             continue;
         }
@@ -119,6 +150,11 @@ pub fn class_list(stage: Stage, capacity: u32, list: &mut [u8]) -> Result<u32, N
     } else {
         Ok(count)
     }
+}
+
+/// `class_list_for` of the GV100.
+pub fn class_list(stage: Stage, capacity: u32, list: &mut [u8]) -> Result<u32, NvStatus> {
+    class_list_for(Chip::Gv100, stage, capacity, list)
 }
 
 #[cfg(test)]

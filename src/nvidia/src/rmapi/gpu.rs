@@ -66,7 +66,7 @@ use crate::rmapi::ctrl_ext9;
 use crate::rmapi::event;
 use crate::rmapi::memory::{self, Backing, OsMemory, VideoRegion};
 use crate::rmapi::providers::bif::{self, Atomics};
-use crate::rmapi::providers::class_db::{self, DisplayFuse, Stage};
+use crate::rmapi::providers::class_db::{self, Chip, DisplayFuse, Stage};
 use crate::rmapi::providers::kernel_bus::{self, Chipset};
 use crate::rmapi::providers::kernel_ce::{self, CeMapping};
 use crate::rmapi::providers::kernel_rc::{self, Requests, Watchdog};
@@ -2714,6 +2714,14 @@ impl GpuFacts {
         }
         self.class_stage()
     }
+    /// The descriptor list the class database of this GPU is built from.
+    pub fn class_chip(&self) -> Chip {
+        #[cfg(gp10x_classdb)]
+        if self.arch()[0] == 0x130 {
+            return Chip::Gp10x;
+        }
+        Chip::Gv100
+    }
     /// `_nv030823rm`: architecture, implementation and revision from PMC_BOOT_0.
     pub fn arch(&self) -> [u32; 3] {
         let boot0 = self.boot0;
@@ -3456,10 +3464,10 @@ pub fn release_reservation(gpu: &mut GpuProps, client: u32) -> NvStatus {
 /// 0x800292 `NV0080_CTRL_CMD_GPU_GET_CLASSLIST_V2` (804 bytes): the handler stores the
 /// capacity 200 in the count word, then `gpuGetClassList` writes the classes and the count.
 /// With more classes than the capacity the status is 0x3a and the count word keeps 200.
-pub fn class_list(stage: Stage, params: &mut [u8]) -> NvStatus {
+pub fn class_list(chip: Chip, stage: Stage, params: &mut [u8]) -> NvStatus {
     put(params, 0, class_db::CLASS_LIST_CAPACITY);
     let (head, list) = params.split_at_mut(4);
-    match class_db::class_list(stage, class_db::CLASS_LIST_CAPACITY, list) {
+    match class_db::class_list_for(chip, stage, class_db::CLASS_LIST_CAPACITY, list) {
         Ok(count) => {
             head.copy_from_slice(&count.to_le_bytes());
             status::OK
@@ -4683,15 +4691,15 @@ impl<const N: usize, A: RmAlloc> Bound<'_, N, A> {
             Err(status) => return status,
         };
         // The class database of the GPU says which engines still own the class.
-        let Some(stage) = self
+        let Some((chip, stage)) = self
             .gpus
             .facts_mut(device.gpu_id)
-            .and_then(|facts| facts.class_stage())
+            .and_then(|facts| Some((facts.class_chip(), facts.class_stage()?)))
         else {
             return status::NOT_SUPPORTED;
         };
         let class_on = |class: u32, descriptor: u32| {
-            class_db::records(stage).any(|record| record == (class, descriptor))
+            class_db::records_for(chip, stage).any(|record| record == (class, descriptor))
         };
         let classes = &mut *self.classes;
         let view = View {
@@ -6108,7 +6116,7 @@ impl<const N: usize, A: RmAlloc> Objects for Bound<'_, N, A> {
                 status::OK
             }
             CMD_CLASS_LIST => match gpu.class_stage() {
-                Some(stage) => class_list(stage, params),
+                Some(stage) => class_list(gpu.class_chip(), stage, params),
                 // The sweep ran but the display fuse was never read from the GPU.
                 None => status::NOT_SUPPORTED,
             },
@@ -6118,7 +6126,7 @@ impl<const N: usize, A: RmAlloc> Objects for Bound<'_, N, A> {
                     if list_ptr == 0 {
                         let mut count = 0u32;
                         let mut prev = 0u32;
-                        for (cls, _) in class_db::records(stage) {
+                        for (cls, _) in class_db::records_for(gpu.class_chip(), stage) {
                             if cls != prev {
                                 count += 1;
                                 prev = cls;
@@ -6128,7 +6136,7 @@ impl<const N: usize, A: RmAlloc> Objects for Bound<'_, N, A> {
                         status::OK
                     } else {
                         let cap = get(params, 0);
-                        match class_db::class_list(stage, cap, self.nested) {
+                        match class_db::class_list_for(gpu.class_chip(), stage, cap, self.nested) {
                             Ok(count) => {
                                 put(params, 0, count);
                                 status::OK

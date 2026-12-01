@@ -108,6 +108,10 @@ ifeq ($(strip $(RUST_BUILD_PRODUCT_FLAGS)),)
 $(error Cannot resolve Rust build-product configuration)
 endif
 RUST_KERNEL_FLAGS += $(RUST_BUILD_PRODUCT_FLAGS)
+# NV_RS_GP10X_CLASSDB=1 compiles the GP10x class database (cfg gp10x_classdb).
+ifeq ($(NV_RS_GP10X_CLASSDB),1)
+RUST_KERNEL_FLAGS += --cfg=gp10x_classdb
+endif
 # Explicit absolute targets work before OUT is assigned by src/nvidia/Makefile.
 # EXTRA_PREREQS preserves the original first prerequisite used by rustc $<.
 # A changed product receipt invalidates every Rust artifact using these cfgs.
