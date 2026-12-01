@@ -14,6 +14,8 @@
 pub mod bif;
 pub mod class_db;
 pub mod class_db_gv100;
+#[cfg(gp10x_classdb)]
+pub mod class_db_gp10x;
 pub mod kernel_bus;
 pub mod kernel_ce;
 pub mod kernel_rc;
