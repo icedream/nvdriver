@@ -2717,6 +2717,12 @@ impl GpuFacts {
     /// registers were not read.
     pub fn engine_stage(&self) -> Option<Stage> {
         if self.swept && self.ce == CeState::Unknown {
+            // The copy-engine registers are GV100's; a GP10x list carries no stubbed logical
+            // copy engines, so its class stage is the engine stage.
+            #[cfg(gp10x_classdb)]
+            if self.class_chip() == Chip::Gp10x {
+                return self.class_stage();
+            }
             return None;
         }
         self.class_stage()
@@ -6203,13 +6209,14 @@ impl<const N: usize, A: RmAlloc> Objects for Bound<'_, N, A> {
             CMD_HOST_CAPS => host_caps(&system, &gpu.props, params),
             CMD_ENGINES => {
                 let stage = gpu.engine_stage();
+                let chip = gpu.class_chip();
                 // The handler takes the GPU's device lock itself (`_nv054100rm`), which
                 // fails for a GPU that gpumgrGetGpu no longer returns.
                 if self.gpus.instance_of(entry.gpu_id).is_none() {
                     return status::INVALID_DEVICE;
                 }
                 match stage {
-                    Some(stage) => kernel_ce::engines(stage, params),
+                    Some(stage) => kernel_ce::engines(chip, stage, params),
                     // The copy-engine registers were never read from the GPU.
                     None => status::NOT_SUPPORTED,
                 }

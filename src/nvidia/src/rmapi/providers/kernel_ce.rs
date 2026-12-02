@@ -33,7 +33,7 @@
 //!
 //! Not modelled: the MIG filter `_nv041750rm` and the decompression-engine substitution
 //! `_nv039783rm` of the handler, neither of which changed an entry in the executed cases.
-use super::class_db::{self, DisplayFuse, Stage};
+use super::class_db::{self, Chip, DisplayFuse, Stage};
 use crate::rmapi::status;
 use nv_rs_abi::NvStatus;
 
@@ -163,12 +163,12 @@ pub static ENGINE_TABLE: [(u32, u32, bool, u32); 57] = [
 /// 0x20800170 `NV2080_CTRL_CMD_GPU_GET_ENGINES_V2`: the count, then one NV2080 engine type
 /// for each valid table entry whose engine descriptor still owns a class record. Words
 /// after the list are not written.
-pub fn engines(stage: Stage, params: &mut [u8]) -> NvStatus {
+pub fn engines(chip: Chip, stage: Stage, params: &mut [u8]) -> NvStatus {
     let mut count = 0usize;
     // By reference: iterating the table by value copies it with a memcpy call, which the
     // kernel build of this crate does not link.
     for (_, descriptor, valid, reported) in ENGINE_TABLE.iter() {
-        if !valid || !class_db::records(stage).any(|(_, engine)| engine == *descriptor) {
+        if !valid || !class_db::records_for(chip, stage).any(|(_, engine)| engine == *descriptor) {
             continue;
         }
         let offset = 4 + 4 * count;
@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(mapping.stubbed(), 0x100);
         let fuse = DisplayFuse { jtag: 0xa, fuse: 1 };
         let mut block = [0xa5u8; ENGINES_BYTES];
-        assert_eq!(engines(stage(fuse, &mapping), &mut block), status::OK);
+        assert_eq!(engines(Chip::Gv100, stage(fuse, &mapping), &mut block), status::OK);
         let word =
             |index: usize| u32::from_le_bytes(block[4 * index..4 * index + 4].try_into().unwrap());
         assert_eq!(word(0), 15);
@@ -211,5 +211,19 @@ mod tests {
         assert!(CeMapping::from_registers(&values).is_some());
         values[3] = 0xbad0_0200;
         assert!(CeMapping::from_registers(&values).is_none());
+    }
+
+    /// Engine types the stock 580.178.04 driver reports on a GP106, from an ioctl capture.
+    #[cfg(gp10x_classdb)]
+    #[test]
+    fn gp106_lists_the_engines_captured_from_the_card() {
+        let mut block = [0u8; ENGINES_BYTES];
+        assert_eq!(engines(Chip::Gp10x, Stage::Constructed, &mut block), status::OK);
+        let count = u32::from_le_bytes(block[..4].try_into().unwrap()) as usize;
+        assert_eq!(count, 9);
+        let list: Vec<u32> = (0..count)
+            .map(|i| u32::from_le_bytes(block[4 * i + 4..4 * i + 8].try_into().unwrap()))
+            .collect();
+        assert_eq!(list, vec![0x01, 0x09, 0x0a, 0x0b, 0x0c, 0x13, 0x1b, 0x22, 0x26]);
     }
 }

@@ -1,9 +1,9 @@
 //! Class descriptor list of a GP10x: (external class, engine descriptor).
-//! Class list captured from stock 580.178.04 on GP106; engine column reused from the GV100
-//! table or mapped by role; copy-engine instance count unverified.
+//! Class list captured from stock 580.178.04 on GP106; engine column reused from the GV100 table
+//! or mapped by role, verified on that card by the engine list of `kernel_ce::engines`.
 
 #[rustfmt::skip]
-pub static DESCRIPTORS: [(u32, u32); 106] = [
+pub static DESCRIPTORS: [(u32, u32); 108] = [
     (0xf, 0x7ef3cb00),
     (0x906f, 0x7ef3cb00),
     (0x90cc, 0x7ef3cb00),
@@ -100,14 +100,16 @@ pub static DESCRIPTORS: [(u32, u32); 106] = [
     (0xa081, 0x7ef3cb00),
     (0xa082, 0x7ef3cb00),
     (0xa084, 0x7ef3cb00),
-    (0xc2b0, 0x7ef3cb00),
-    (0xc2b7, 0x7ef3cb00),
+    (0xc2b0, 0x8f99e100),
+    (0xc2b7, 0xe97b6c00),
     (0xc197, 0x7ef3cb00),
     (0xc06f, 0xf3e15500),
     (0xc1c0, 0xf3e15500),
     (0xc0b5, 0x793ceb00),
     (0xc0b5, 0x793ceb01),
-    (0xc1b5, 0x7ef3cb00),
+    (0xc0b5, 0x793ceb02),
+    (0xc0b5, 0x793ceb03),
+    (0xc1b5, 0x793ceb00),
     (0xc572, 0xb0236500),
     (0xde, 0x7ef3cb00),
 ];
